@@ -41,7 +41,7 @@ Gem::Specification.new do |spec|
   spec.add_dependency "ceradoc-markdown", "~> 1.0.24"
   # lutaml-model requires an XML adapter at require time
   spec.add_dependency "lutaml-asyncapi", "~> 0.1.6"
-  spec.add_dependency "lutaml", "~> 0.12.20"
+  spec.add_dependency "lutaml", "~> 0.12.48"
   spec.add_dependency "nokogiri"
   spec.add_dependency "yeptris", "~> 0.6.86"
 end
