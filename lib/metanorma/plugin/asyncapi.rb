@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require "asciidoctor/extensions"
-
 module Metanorma
   module Plugin
     module Asyncapi
@@ -9,6 +7,7 @@ module Metanorma
       autoload :Renderer, "metanorma/plugin/asyncapi/renderer"
       autoload :Preprocessor, "metanorma/plugin/asyncapi/preprocessor"
       autoload :ExtensionGroup, "metanorma/plugin/asyncapi/extension_group"
+      autoload :Splicer, "metanorma/plugin/asyncapi/splicer"
 
       # The seal rejects an extension group registered from a non-main
       # Ractor; this gem rejects it too, with the load-time reason.
@@ -34,6 +33,7 @@ module Metanorma
             raise Ractor::IsolationError, WORKER_REGISTRATION_ERROR
           end
 
+          require "asciidoctor/extensions"
           Preprocessor
           Renderer
           ::Asciidoctor::Extensions.register(name, ExtensionGroup)
@@ -43,3 +43,5 @@ module Metanorma
     end
   end
 end
+
+require_relative "asyncapi/model_hook"
