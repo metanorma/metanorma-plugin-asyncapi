@@ -10,12 +10,13 @@ module Metanorma
       #   --
       #
       # envelope. The directive grammar is the plugin's own: an attribute
-      # line matching {ASYNCAPI_ATTRS} and the `--` envelope that follows.
+      # line carrying the `asyncapi` style and the `--` envelope that follows.
       # Both front ends drive this class — the Asciidoctor preprocessor and
       # the model front end's Ceradoc before_parse hook — so the two resolve
       # files and render sections identically.
       class Splicer
-        ASYNCAPI_ATTRS = /\A\[asyncapi([,\]].*)?\]\s*\z/
+        STYLE = "asyncapi"
+        ATTR_PREFIX = "[#{STYLE}".freeze
 
         def initialize(base_dir)
           @base_dir = base_dir
@@ -27,7 +28,7 @@ module Metanorma
           remaining = lines.dup
           out = []
           while (line = remaining.shift)
-            if line.match?(ASYNCAPI_ATTRS)
+            if attrs_line?(line)
               out.concat(consume_and_render(line, remaining))
             else
               out << line
@@ -37,6 +38,16 @@ module Metanorma
         end
 
         private
+
+        def attrs_line?(line)
+          text = line.to_s.rstrip
+          return false unless text.start_with?(ATTR_PREFIX) &&
+            text.end_with?("]")
+          return true if text.length == ATTR_PREFIX.length + 1
+
+          inner = text[ATTR_PREFIX.length...-1]
+          inner.start_with?(",", "]")
+        end
 
         def dashed?(line)
           line&.strip == "--"
@@ -65,12 +76,38 @@ module Metanorma
         end
 
         def envelope_path(attr_line)
-          path = attr_line[/path=("([^"]+)"|(\S+?))\]/, 2] ||
-            attr_line[/path=("([^"]+)"|(\S+?))\]/, 3] ||
-            attr_line[/path=([^\]\s]+)/, 1]
+          path = path_attribute(attr_line.to_s)
           raise ::ArgumentError, "asyncapi block needs a path" unless path
 
           path
+        end
+
+        # Extracts the value of a `path=` attribute from an attribute list.
+        # Quoted values may contain spaces; an unquoted value ends at the
+        # closing bracket or whitespace.
+        def path_attribute(attr_line)
+          marker = "path="
+          at = attr_line.index(marker)
+          return nil unless at
+
+          value = attr_line[(at + marker.length)..].to_s
+          return nil if value.empty?
+
+          if value.start_with?('"')
+            close = value.index('"', 1)
+            return value[1...close] if close && close > 1
+          end
+
+          stop = value.length
+          value.each_char.with_index do |char, index|
+            if char == "]" || char.strip.empty?
+              stop = index
+              break
+            end
+          end
+          return nil if stop.zero?
+
+          value[0...stop]
         end
 
         # ::Lutaml — metanorma-plugin-lutaml defines
