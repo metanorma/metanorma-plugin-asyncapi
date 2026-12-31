@@ -31,7 +31,6 @@ Gem::Specification.new do |spec|
   end
   spec.require_paths = ["lib"]
 
-  spec.add_dependency "asciidoctor"
   # The descriptions renderer converts CommonMark descriptions through
   # the ceradoc hub (renamed coradoc → coridoc → ceradoc, 2026-11-25):
   # markdown parsing (ceradoc-markdown) into the asciidoc writer

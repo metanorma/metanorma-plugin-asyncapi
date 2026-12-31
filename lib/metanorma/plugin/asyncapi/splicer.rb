@@ -11,9 +11,8 @@ module Metanorma
       #
       # envelope. The directive grammar is the plugin's own: an attribute
       # line carrying the `asyncapi` style and the `--` envelope that follows.
-      # Both front ends drive this class — the Asciidoctor preprocessor and
-      # the model front end's Ceradoc before_parse hook — so the two resolve
-      # files and render sections identically.
+      # The model front end drives this class through its Ceradoc
+      # before_parse hook, which resolves files and renders sections.
       class Splicer
         STYLE = "asyncapi"
         ATTR_PREFIX = "[#{STYLE}".freeze

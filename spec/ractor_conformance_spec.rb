@@ -3,6 +3,7 @@
 require "spec_helper"
 require "open3"
 require "rbconfig"
+require "tmpdir"
 
 # Ractor contract (metanorma-plugin-asyncapi#20): metanorma compiles
 # documents in non-main Ractors, so the public API has to run there.
@@ -12,17 +13,17 @@ require "rbconfig"
 # suite process never creates one.
 RSpec.describe "Ractor conformance" do
   # The main-Ractor load step every example runs before the worker
-  # spawns: register_extension! registers the extension group and
-  # resolves the gem's autoloads there.
+  # spawns: resolve the gem's autoloads there so the worker reads the
+  # loaded constants instead of running require itself.
   def register_prelude
-    "Metanorma::Plugin::Asyncapi.register_extension!\n"
+    "Metanorma::Plugin::Asyncapi::Renderer\n"
   end
 
   # Runs the block inside Ractor.new in a fresh process and returns its
   # printed result.
   def in_child_ractor(args, body, prelude: register_prelude)
     run_script(<<~SCRIPT, prelude: prelude)
-      ractor = Ractor.new(#{args.inspect}) { |*a| #{body} }
+      ractor = Ractor.new(*#{args.inspect}) { |*a| #{body} }
       # Ractor#take became Ractor#value in Ruby 4.0.
       print(RUBY_VERSION.start_with?('3.') ? ractor.take : ractor.value)
     SCRIPT
@@ -30,7 +31,7 @@ RSpec.describe "Ractor conformance" do
 
   # Runs a script in a fresh child process (its main Ractor) and returns
   # the printed result.
-  def run_script(body, prelude: register_prelude)
+  def run_script(body, prelude: "")
     script = +"require \"metanorma/plugin/asyncapi\"\n"
     script << prelude
     script << body
@@ -69,66 +70,29 @@ RSpec.describe "Ractor conformance" do
     expect(result).to include("=== systems/{systemId}/events subscribe")
   end
 
-  # A worker that meets an unresolved autoload runs require under the
-  # global VM lock and defines this gem's load-time constants (the
-  # Renderer's MONOREPO flag) from outside the main Ractor. Registration
-  # resolves them in main, so the worker finds none left.
-  it "leaves no autoload for a worker to require" do
-    result = in_child_ractor(
-      [],
-      "mod = Metanorma::Plugin::Asyncapi; " \
-      "[mod.autoload?(:Renderer), mod.autoload?(:Preprocessor), " \
-      "mod.autoload?(:ExtensionGroup), mod.autoload?(:VERSION)].inspect",
-    )
+  it "expands the directive through the model front end in a " \
+     "non-main Ractor" do
+    fixture = File.expand_path("fixtures/simple-asyncapi.yml", __dir__)
+    Dir.mktmpdir do |dir|
+      result = in_child_ractor(
+        [dir, fixture],
+        "source = \"[asyncapi,path=\#{a[1]}]\n--\n--\n\"; " \
+        "Metanorma::Plugin::Asyncapi::Model::Source" \
+        ".new(docfile: File.join(a[0], \"document.adoc\"))" \
+        ".process(source)",
+        prelude: "require \"metanorma/plugin/asyncapi/model/source\"\n" \
+                 "Metanorma::Plugin::Asyncapi::Renderer\n",
+      )
 
-    expect(result).to eq("[nil, nil, nil, nil]")
+      expect(result).to include("== Account Service")
+      expect(result).to include("== Channels")
+      expect(result).to include("=== userSignedup")
+    end
   end
 
-  # Metanorma::Compile::RactorSeal.seal! shares Asciidoctor's registered
-  # groups with the workers by making each one shareable; an
-  # +Extensions.register+ block carries the self of whatever wrote it and
-  # so cannot be shared. The class-based group passes that same check,
-  # which runs in the main Ractor.
-  it "registers an extension group the Ractor seal can share" do
-    result = run_script(
-      <<~SCRIPT,
-        Asciidoctor::Extensions.groups.each_value { |g| Ractor.make_shareable(g) }
-        print Asciidoctor::Extensions.groups.keys.inspect
-      SCRIPT
-    )
+  it "loads the gem without Asciidoctor" do
+    result = run_script("print defined?(::Asciidoctor).inspect")
 
-    expect(result).to include("metanorma-plugin-asyncapi")
-  end
-
-  # The control for the example above: the register-block form this gem
-  # used to leave to its consumers cannot be sealed.
-  it "cannot seal a register block, the reason for the group class" do
-    result = run_script(
-      <<~SCRIPT,
-        Asciidoctor::Extensions.register do
-          preprocessor Metanorma::Plugin::Asyncapi::Preprocessor
-        end
-        begin
-          Ractor.make_shareable(Asciidoctor::Extensions.groups.values.first)
-          print('sealed')
-        rescue Ractor::IsolationError
-          print('unshareable')
-        end
-      SCRIPT
-      prelude: "Metanorma::Plugin::Asyncapi::Preprocessor\n",
-    )
-
-    expect(result).to eq("unshareable")
-  end
-
-  it "refuses to register from a non-main Ractor" do
-    result = in_child_ractor(
-      [],
-      "begin; Metanorma::Plugin::Asyncapi.register_extension!; 'registered'; " \
-      "rescue Ractor::IsolationError => e; e.message; end",
-      prelude: "",
-    )
-
-    expect(result).to include("cannot run outside the main Ractor")
+    expect(result).to eq("nil")
   end
 end
