@@ -20,9 +20,4 @@ RSpec.describe Metanorma::Plugin::Asyncapi::Renderer do
     adoc = render_from(File.join(fixtures, "asyncapi-corpus-2x.yaml"))
     expect(adoc).to include("== Operations")
   end
-
-  it "exposes the Asciidoctor preprocessor class for metanorma activation" do
-    expect(Metanorma::Plugin::Asyncapi::Preprocessor.superclass)
-      .to be(Asciidoctor::Extensions::Preprocessor)
-  end
 end

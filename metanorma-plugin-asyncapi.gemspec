@@ -31,14 +31,11 @@ Gem::Specification.new do |spec|
   end
   spec.require_paths = ["lib"]
 
-  spec.add_dependency "asciidoctor"
   # The descriptions renderer converts CommonMark descriptions through
   # the ceradoc hub (renamed coradoc → coridoc → ceradoc, 2026-11-25):
   # markdown parsing (ceradoc-markdown) into the asciidoc writer
   # (ceradoc-adoc) over the CoreModel pipeline (ceradoc).
   spec.add_dependency "ceradoc", "~> 3.0.15"
-  spec.add_dependency "ceradoc-adoc", "~> 2.0.49"
-  spec.add_dependency "ceradoc-markdown", "~> 1.0.24"
   # lutaml-model requires an XML adapter at require time
   spec.add_dependency "lutaml-asyncapi", "~> 0.1.6"
   spec.add_dependency "lutaml", "~> 0.12.48"
